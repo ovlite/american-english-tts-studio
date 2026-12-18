@@ -41,7 +41,7 @@ const LEVEL_INFO = {
 
 const state = {
   voices: [],
-  selectedVoiceId: 'en-US-AvaNeural',
+  selectedVoiceId: 'en-US-AvaMultilingualNeural',
   genderFilter: 'all',
   level: 'B2',
   speed: 1.0,
@@ -104,6 +104,16 @@ function setSpeed(val) {
   document.querySelectorAll('.preset-btn').forEach((btn) => {
     btn.classList.toggle('active', Math.abs(Number(btn.dataset.speed) - clamped) < 0.01);
   });
+
+  // Apply speed live to audio player with pitch preservation (crystal clear, no underwater vocoder)
+  if (audioPlayer) {
+    audioPlayer.preservesPitch = true;
+    audioPlayer.playbackRate = clamped;
+  }
+  if (activePreviewAudio) {
+    activePreviewAudio.preservesPitch = true;
+    activePreviewAudio.playbackRate = clamped;
+  }
 
   updateStats();
 }
@@ -221,6 +231,8 @@ async function previewVoice(voice, btn) {
 
     await waitForJob(data.jobId, () => {});
     const audio = new Audio(`/api/tts/audio/${data.jobId}`);
+    audio.preservesPitch = true;
+    audio.playbackRate = state.speed;
     activePreviewAudio = audio;
     activePreviewBtn = btn;
     btn.disabled = false;
@@ -331,6 +343,8 @@ async function handleGenerate() {
 
     const sizeMB = (finalData.sizeBytes / (1024 * 1024)).toFixed(2);
     audioPlayer.src = finalData.audioUrl;
+    audioPlayer.preservesPitch = true;
+    audioPlayer.playbackRate = state.speed;
     btnDownload.href = `${finalData.audioUrl}?download=1`;
     resultInfo.textContent = `الصوت: ${startData.voice.name} • المستوى: ${state.level} • السرعة: ${state.speed.toFixed(2)}x • الحجم: ${sizeMB} MB`;
     resultBox.classList.remove('hidden');
