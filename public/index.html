@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5.0" />
+  <meta name="theme-color" content="#3b82f6" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="manifest.json" />
+  <title>استوديو تحويل النص إلى صوت — الإنجليزية الأمريكية</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+  <div class="container">
+    <header class="header">
+      <div class="badge">🇺🇸 American English (en-US) • حتى 60,000 حرف • حتى 60 دقيقة</div>
+      <h1>استوديو تحويل النص إلى صوت</h1>
+      <p class="subtitle">
+        حوّل النصوص الطويلة والمقالات والكتب إلى صوت إنجليزي أمريكي طبيعي بأصوات رجال ونساء متنوعة، مع التحكم الكامل في السرعة ومستوى اللغة (A1 – C2).
+      </p>
+    </header>
+
+    <main class="grid">
+      <!-- Left / Main Column: Text Input & Output -->
+      <section class="card main-card">
+        <div class="card-header">
+          <div>
+            <h2>النص الإنجليزي</h2>
+            <span class="hint">الصق أو اكتب النص باللغة الإنجليزية (حتى 60,000 حرف)</span>
+          </div>
+          <div class="text-actions">
+            <button type="button" id="btnSample" class="btn btn-ghost" title="تحميل نص تجريبي مناسب للمستوى المختار">
+              ✨ نص تجريبي للمستوى
+            </button>
+            <button type="button" id="btnClear" class="btn btn-ghost danger">
+              مسح
+            </button>
+          </div>
+        </div>
+
+        <textarea
+          id="textInput"
+          dir="ltr"
+          maxlength="60000"
+          placeholder="Paste or type your American English text here (up to 60,000 characters / ~60 minutes of audio)..."
+        ></textarea>
+
+        <div class="stats-bar">
+          <div class="stat">
+            <span class="stat-label">الأحرف:</span>
+            <strong id="charCount">0</strong>
+            <span class="stat-max">/ 60,000</span>
+          </div>
+          <div class="stat">
+            <span class="stat-label">الكلمات:</span>
+            <strong id="wordCount">0</strong>
+          </div>
+          <div class="stat">
+            <span class="stat-label">المدة التقديرية:</span>
+            <strong id="estDuration">0:00</strong>
+            <span class="stat-max">/ 60:00 دقيقة</span>
+          </div>
+        </div>
+
+        <div class="progress-bar-wrap" aria-hidden="true">
+          <div id="charProgressFill" class="progress-fill-chars"></div>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="generate-row">
+          <button type="button" id="btnGenerate" class="btn btn-primary">
+            <span class="btn-icon">🎙️</span>
+            <span>تحويل النص إلى صوت (MP3)</span>
+          </button>
+          <button type="button" id="btnBrowserSpeak" class="btn btn-secondary" title="تشغيل فوري عبر متصفحك">
+            <span>🔊 تشغيل فوري (مباشر)</span>
+          </button>
+          <button type="button" id="btnStopAll" class="btn btn-danger hidden">
+            ⏹️ إيقاف الصوت
+          </button>
+        </div>
+
+        <!-- Synthesis Progress -->
+        <div id="synthProgressBox" class="synth-box hidden">
+          <div class="synth-top">
+            <span id="synthStatusText">جاري المعالجة والتحويل...</span>
+            <strong id="synthPercent">0%</strong>
+          </div>
+          <div class="synth-track">
+            <div id="synthBar" class="synth-bar"></div>
+          </div>
+          <div id="synthMeta" class="synth-meta"></div>
+        </div>
+
+        <!-- Error Box -->
+        <div id="errorBox" class="error-box hidden"></div>
+
+        <!-- Audio Player Result -->
+        <div id="resultBox" class="result-box hidden">
+          <div class="result-header">
+            <div>
+              <h3>✅ الصوت جاهز (جودة عالية 96kbps)</h3>
+              <p id="resultInfo" class="result-info"></p>
+            </div>
+            <div class="result-actions">
+              <button type="button" id="btnStopPlayer" class="btn btn-danger">
+                ⏹️ إيقاف الصوت
+              </button>
+              <a id="btnDownload" class="btn btn-success" download>
+                ⬇️ تحميل MP3
+              </a>
+            </div>
+          </div>
+          <audio id="audioPlayer" controls preload="metadata"></audio>
+        </div>
+      </section>
+
+      <!-- Right / Controls Column: Level, Speed, Voices -->
+      <aside class="controls-col">
+        <!-- CEFR Level -->
+        <section class="card">
+          <h2>1. مستوى اللغة (CEFR)</h2>
+          <p class="hint">يضبط سرعة النطق والوضوح تلقائياً حسب المستوى:</p>
+          <div id="levelGrid" class="level-grid">
+            <button type="button" class="level-btn" data-level="A1">
+              <span class="lvl-code">A1</span>
+              <span class="lvl-name">مبتدئ</span>
+            </button>
+            <button type="button" class="level-btn" data-level="A2">
+              <span class="lvl-code">A2</span>
+              <span class="lvl-name">أساسي</span>
+            </button>
+            <button type="button" class="level-btn" data-level="B1">
+              <span class="lvl-code">B1</span>
+              <span class="lvl-name">متوسط</span>
+            </button>
+            <button type="button" class="level-btn active" data-level="B2">
+              <span class="lvl-code">B2</span>
+              <span class="lvl-name">فوق المتوسط</span>
+            </button>
+            <button type="button" class="level-btn" data-level="C1">
+              <span class="lvl-code">C1</span>
+              <span class="lvl-name">متقدم</span>
+            </button>
+            <button type="button" class="level-btn" data-level="C2">
+              <span class="lvl-code">C2</span>
+              <span class="lvl-name">إتقان</span>
+            </button>
+          </div>
+          <div id="levelDesc" class="level-desc"></div>
+        </section>
+
+        <!-- Speed Control -->
+        <section class="card">
+          <div class="speed-header">
+            <h2>2. سرعة الصوت</h2>
+            <span id="speedBadge" class="speed-badge">1.00x</span>
+          </div>
+          <input
+            type="range"
+            id="speedSlider"
+            min="0.5"
+            max="2.0"
+            step="0.05"
+            value="1.0"
+          />
+          <div class="speed-presets">
+            <button type="button" class="preset-btn" data-speed="0.7">0.7x بطيء</button>
+            <button type="button" class="preset-btn" data-speed="0.85">0.85x هادئ</button>
+            <button type="button" class="preset-btn active" data-speed="1.0">1.0x طبيعي</button>
+            <button type="button" class="preset-btn" data-speed="1.25">1.25x سريع</button>
+            <button type="button" class="preset-btn" data-speed="1.5">1.5x</button>
+          </div>
+        </section>
+
+        <!-- Voice Selection -->
+        <section class="card">
+          <div class="voice-header">
+            <h2>3. اختيار الصوت (أمريكي)</h2>
+            <div class="gender-tabs">
+              <button type="button" class="gender-tab active" data-gender="all">الكل (12)</button>
+              <button type="button" class="gender-tab" data-gender="female">نساء (6)</button>
+              <button type="button" class="gender-tab" data-gender="male">رجال (6)</button>
+            </div>
+          </div>
+          <div id="voiceList" class="voice-list"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

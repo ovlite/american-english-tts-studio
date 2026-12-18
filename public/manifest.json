@@ -1,0 +1,9 @@
+{
+  "name": "استوديو تحويل النص إلى صوت",
+  "short_name": "TTS أمريكي",
+  "description": "تحويل النص إلى صوت بالإنجليزية الأمريكية حتى 60,000 حرف و60 دقيقة",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b0f19",
+  "theme_color": "#3b82f6"
+}
