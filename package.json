@@ -1,0 +1,17 @@
+{
+  "name": "american-english-tts-studio",
+  "version": "1.0.0",
+  "description": "Long-form American English Text-to-Speech studio supporting up to 60,000 characters and 60 minutes of audio with male/female voices, speed control, and CEFR levels (A1-C2).",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "msedge-tts": "^2.0.4"
+  }
+}

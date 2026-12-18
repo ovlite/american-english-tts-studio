@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: american-english-tts-studio
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/config
+    envVars:
+      - key: NODE_ENV
+        value: production
