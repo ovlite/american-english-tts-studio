@@ -13,18 +13,18 @@ app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// American English (en-US) Neural Voices
+// American English (en-US) Neural Voices (HD Multilingual featured first for maximum clarity)
 const VOICES = [
   // Female voices
-  { id: 'en-US-AvaNeural', name: 'Ava', gender: 'female', style: 'Warm, Natural & Clear', recommendedFor: 'All Levels & Stories' },
-  { id: 'en-US-EmmaNeural', name: 'Emma', gender: 'female', style: 'Friendly, Crisp & Bright', recommendedFor: 'A1–B2 Learning' },
+  { id: 'en-US-AvaMultilingualNeural', name: 'Ava HD', gender: 'female', style: 'Studio Pure, Warm & Crystal Clear', recommendedFor: 'Best Overall Clarity' },
+  { id: 'en-US-EmmaMultilingualNeural', name: 'Emma HD', gender: 'female', style: 'Studio Crisp, Bright & Articulate', recommendedFor: 'A1–B2 Learning' },
   { id: 'en-US-JennyNeural', name: 'Jenny', gender: 'female', style: 'Conversational & Expressive', recommendedFor: 'Dialogues & Daily Life' },
   { id: 'en-US-AriaNeural', name: 'Aria', gender: 'female', style: 'Dynamic & Professional', recommendedFor: 'Presentations & News' },
   { id: 'en-US-MichelleNeural', name: 'Michelle', gender: 'female', style: 'Calm, Soft & Pleasant', recommendedFor: 'Long Listening (60 min)' },
   { id: 'en-US-AnaNeural', name: 'Ana', gender: 'female', style: 'Light & Approachable', recommendedFor: 'A1–A2 Beginners' },
   // Male voices
-  { id: 'en-US-AndrewNeural', name: 'Andrew', gender: 'male', style: 'Warm, Confident & Natural', recommendedFor: 'All Levels & Articles' },
-  { id: 'en-US-BrianNeural', name: 'Brian', gender: 'male', style: 'Deep, Rich & Narrative', recommendedFor: 'Audiobooks & 60-min Talks' },
+  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew HD', gender: 'male', style: 'Studio Pure, Confident & Natural', recommendedFor: 'Best Overall Clarity' },
+  { id: 'en-US-BrianMultilingualNeural', name: 'Brian HD', gender: 'male', style: 'Studio Deep, Rich & Narrative', recommendedFor: 'Audiobooks & 60-min Talks' },
   { id: 'en-US-ChristopherNeural', name: 'Christopher', gender: 'male', style: 'Clear, Reliable & Steady', recommendedFor: 'A1–B2 Learning' },
   { id: 'en-US-GuyNeural', name: 'Guy', gender: 'male', style: 'Broadcast & Documentary', recommendedFor: 'News & Lectures' },
   { id: 'en-US-EricNeural', name: 'Eric', gender: 'male', style: 'Rational & Articulate', recommendedFor: 'Academic & Business' },
@@ -199,7 +199,7 @@ app.get('/api/config', (req, res) => {
 });
 
 app.post('/api/tts/start', (req, res) => {
-  const { text, voiceId, speed = 1.0, level = 'B2', clearArticulation = true } = req.body || {};
+  const { text, voiceId, speed = 1.0, level = 'B2', clearArticulation = true, nativeStudioRate = true } = req.body || {};
 
   if (typeof text !== 'string' || !text.trim()) {
     return res.status(400).json({ error: 'Text is required.' });
@@ -211,7 +211,9 @@ app.post('/api/tts/start', (req, res) => {
   const validVoice = VOICES.find((v) => v.id === voiceId) || VOICES[0];
   const validLevel = CEFR_PROFILES[level] ? level : 'B2';
   const clampedSpeed = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0));
-  const rateStr = speedToEdgeRate(clampedSpeed);
+  // Synthesize at native 0% rate when nativeStudioRate is enabled to avoid Edge TTS vocoder distortion,
+  // and let the browser player adjust playbackRate cleanly without underwater artifacts.
+  const rateStr = nativeStudioRate ? '+0%' : speedToEdgeRate(clampedSpeed);
 
   const chunks = splitTextIntoChunks(text, CHUNK_CHAR_LIMIT, Boolean(clearArticulation));
   if (chunks.length === 0) {
