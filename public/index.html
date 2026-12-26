@@ -16,7 +16,14 @@
   <div class="bg-glow"></div>
   <div class="container">
     <header class="header">
-      <div class="badge">🇺🇸 American English (en-US) • حتى 60,000 حرف • حتى 60 دقيقة</div>
+      <div class="header-top-row">
+        <div class="badge">🇺🇸 American English (en-US) • حتى 60,000 حرف • حتى 60 دقيقة</div>
+        <button type="button" id="btnLike" class="btn-like" title="أعجبني">
+          <span class="like-heart">❤️</span>
+          <span>أعجبني</span>
+          <span id="likeCount" class="like-count">0</span>
+        </button>
+      </div>
       <h1>استوديو تحويل النص إلى صوت</h1>
       <p class="subtitle">
         حوّل النصوص الطويلة والمقالات والكتب إلى صوت إنجليزي أمريكي طبيعي بأصوات رجال ونساء متنوعة، مع التحكم الكامل في السرعة ومستوى اللغة (A1 – C2).
@@ -69,6 +76,18 @@
           <div id="charProgressFill" class="progress-fill-chars"></div>
         </div>
 
+        <!-- Studio Quality Toggle (no internal tech names shown) -->
+        <div class="dsp-toggle-row">
+          <label class="switch-label" for="postProcessToggle">
+            <input type="checkbox" id="postProcessToggle" checked />
+            <span class="switch-slider"></span>
+            <span class="switch-text">
+              <strong>تحسين جودة الصوت تلقائياً (جودة الاستوديو)</strong>
+              <small>صوت نقي وواضح ومتوازن تلقائياً عند كل تحويل</small>
+            </span>
+          </label>
+        </div>
+
         <!-- Action Buttons -->
         <div class="generate-row">
           <button type="button" id="btnGenerate" class="btn btn-primary">
@@ -102,18 +121,31 @@
         <div id="resultBox" class="result-box hidden">
           <div class="result-header">
             <div>
-              <h3>✅ الصوت جاهز (جودة عالية 96kbps)</h3>
+              <h3>✅ الصوت جاهز</h3>
               <p id="resultInfo" class="result-info"></p>
             </div>
             <div class="result-actions">
               <button type="button" id="btnStopPlayer" class="btn btn-danger">
                 ⏹️ إيقاف الصوت
               </button>
+              <a id="btnDownloadWav" class="btn btn-secondary hidden" download>
+                ⬇️ تحميل WAV
+              </a>
               <a id="btnDownload" class="btn btn-success" download>
                 ⬇️ تحميل MP3
               </a>
             </div>
           </div>
+
+          <!-- A/B Comparison Switcher -->
+          <div id="abCompareRow" class="ab-compare-row hidden">
+            <span class="ab-label">مقارنة الصوت (A/B):</span>
+            <div class="ab-tabs">
+              <button type="button" id="btnVariantEnhanced" class="ab-btn active">✨ المحسّن (جودة الاستوديو)</button>
+              <button type="button" id="btnVariantOriginal" class="ab-btn">🎙️ الأصلي</button>
+            </div>
+          </div>
+
           <audio id="audioPlayer" controls preload="metadata"></audio>
         </div>
       </section>

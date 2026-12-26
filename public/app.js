@@ -60,6 +60,13 @@ const btnGenerate = document.getElementById('btnGenerate');
 const btnBrowserSpeak = document.getElementById('btnBrowserSpeak');
 const btnStopAll = document.getElementById('btnStopAll');
 const btnStopPlayer = document.getElementById('btnStopPlayer');
+const postProcessToggle = document.getElementById('postProcessToggle');
+const abCompareRow = document.getElementById('abCompareRow');
+const btnVariantEnhanced = document.getElementById('btnVariantEnhanced');
+const btnVariantOriginal = document.getElementById('btnVariantOriginal');
+const btnDownloadWav = document.getElementById('btnDownloadWav');
+const btnLike = document.getElementById('btnLike');
+const likeCountEl = document.getElementById('likeCount');
 const synthProgressBox = document.getElementById('synthProgressBox');
 const synthStatusText = document.getElementById('synthStatusText');
 const synthPercent = document.getElementById('synthPercent');
@@ -295,6 +302,39 @@ function waitForJob(jobId, onProgress) {
   });
 }
 
+let lastResultData = null;
+
+function setAudioVariant(variant) {
+  if (!lastResultData) return;
+  const targetUrl =
+    variant === 'original' ? lastResultData.originalAudioUrl : (lastResultData.enhancedAudioUrl || lastResultData.originalAudioUrl);
+  if (!targetUrl) return;
+
+  const wasPlaying = !audioPlayer.paused;
+  const savedTime = audioPlayer.currentTime || 0;
+
+  btnVariantEnhanced.classList.toggle('active', variant === 'enhanced');
+  btnVariantOriginal.classList.toggle('active', variant === 'original');
+
+  audioPlayer.src = targetUrl;
+  audioPlayer.preservesPitch = true;
+  audioPlayer.playbackRate = state.speed;
+  btnDownload.href = `${targetUrl}&download=1`;
+
+  audioPlayer.addEventListener(
+    'loadedmetadata',
+    () => {
+      if (savedTime > 0 && savedTime < audioPlayer.duration) {
+        audioPlayer.currentTime = savedTime;
+      }
+      if (wasPlaying) {
+        audioPlayer.play().catch(() => {});
+      }
+    },
+    { once: true }
+  );
+}
+
 async function handleGenerate() {
   clearError();
   stopAllAudio();
@@ -326,6 +366,7 @@ async function handleGenerate() {
         voiceId: state.selectedVoiceId,
         speed: state.speed,
         level: state.level,
+        postProcess: postProcessToggle.checked,
       }),
     });
     const startData = await res.json();
@@ -334,18 +375,30 @@ async function handleGenerate() {
     const finalData = await waitForJob(startData.jobId, (prog) => {
       synthBar.style.width = `${prog.progress}%`;
       synthPercent.textContent = `${prog.progress}%`;
-      synthStatusText.textContent =
-        prog.progress < 100
-          ? `جاري توليد الصوت (الجزء ${prog.completedChunks} من ${prog.totalChunks})...`
-          : 'تم دمج الصوت بنجاح!';
+      if (prog.status === 'postprocessing') {
+        synthStatusText.textContent = 'جاري تجهيز النسخة النهائية بجودة الاستوديو...';
+      } else {
+        synthStatusText.textContent =
+          prog.progress < 100
+            ? `جاري توليد الصوت (الجزء ${prog.completedChunks} من ${prog.totalChunks})...`
+            : 'تم تجهيز الصوت بنجاح!';
+      }
       synthMeta.textContent = `الصوت: ${startData.voice.name} (${startData.voice.gender === 'female' ? 'أنثى' : 'ذكر'}) • المستوى: ${state.level} • السرعة: ${state.speed.toFixed(2)}x`;
     });
 
+    lastResultData = finalData;
     const sizeMB = (finalData.sizeBytes / (1024 * 1024)).toFixed(2);
-    audioPlayer.src = finalData.audioUrl;
-    audioPlayer.preservesPitch = true;
-    audioPlayer.playbackRate = state.speed;
-    btnDownload.href = `${finalData.audioUrl}?download=1`;
+    const hasEnhanced = Boolean(finalData.enhancedAudioUrl);
+
+    abCompareRow.classList.toggle('hidden', !hasEnhanced);
+    if (finalData.wavDownloadUrl) {
+      btnDownloadWav.href = finalData.wavDownloadUrl;
+      btnDownloadWav.classList.remove('hidden');
+    } else {
+      btnDownloadWav.classList.add('hidden');
+    }
+    setAudioVariant(hasEnhanced ? 'enhanced' : 'original');
+
     resultInfo.textContent = `الصوت: ${startData.voice.name} • المستوى: ${state.level} • السرعة: ${state.speed.toFixed(2)}x • الحجم: ${sizeMB} MB`;
     resultBox.classList.remove('hidden');
     audioPlayer.play().catch(() => {});
@@ -430,9 +483,42 @@ btnGenerate.addEventListener('click', handleGenerate);
 btnBrowserSpeak.addEventListener('click', handleBrowserSpeak);
 btnStopAll.addEventListener('click', stopAllAudio);
 btnStopPlayer.addEventListener('click', stopAllAudio);
+btnVariantEnhanced.addEventListener('click', () => setAudioVariant('enhanced'));
+btnVariantOriginal.addEventListener('click', () => setAudioVariant('original'));
 audioPlayer.addEventListener('play', updateGlobalStopVisibility);
 audioPlayer.addEventListener('pause', updateGlobalStopVisibility);
 audioPlayer.addEventListener('ended', updateGlobalStopVisibility);
+
+// Like Button with Floating Hearts
+let likeCount = parseInt(localStorage.getItem('tts_like_count') || '0', 10);
+likeCountEl.textContent = likeCount;
+
+function spawnFloatingHearts(originBtn) {
+  const rect = originBtn.getBoundingClientRect();
+  const hearts = ['❤️', '💖', '💗', '💕', '💘'];
+  for (let i = 0; i < 8; i++) {
+    const el = document.createElement('span');
+    el.className = 'floating-heart';
+    el.textContent = hearts[i % hearts.length];
+    const offsetX = (Math.random() - 0.5) * 60;
+    const drift = (Math.random() - 0.5) * 80;
+    const rot = (Math.random() - 0.5) * 40;
+    el.style.left = `${rect.left + rect.width / 2 + offsetX}px`;
+    el.style.top = `${rect.top + window.scrollY * 0}px`;
+    el.style.setProperty('--drift', `${drift}px`);
+    el.style.setProperty('--rot', `${rot}deg`);
+    el.style.animationDelay = `${i * 0.05}s`;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 1600);
+  }
+}
+
+btnLike.addEventListener('click', () => {
+  likeCount++;
+  localStorage.setItem('tts_like_count', String(likeCount));
+  likeCountEl.textContent = likeCount;
+  spawnFloatingHearts(btnLike);
+});
 
 // Initialize
 async function init() {
