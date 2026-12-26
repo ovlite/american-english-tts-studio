@@ -8,10 +8,9 @@ const ffmpegPath = require('ffmpeg-static');
 
 const execFileAsync = promisify(execFile);
 
-const TARGET_SAMPLE_RATE = 48000;
-const MP3_BITRATE = '320k';
+const TARGET_SAMPLE_RATE = 44100; // 44.1kHz 16-bit studio standard
+const MP3_BITRATE = '256k'; // >= 192kbps clean MP3 export
 const CROSSFADE_SEC = 0.02; // 20ms smooth crossfade between chunks
-const ROOM_TONE_DB = -60; // Subtle studio room tone bed (-60 dB)
 
 /**
  * Runs ffmpeg with given args and returns { stdout, stderr }.
@@ -112,86 +111,74 @@ async function analyzeAudioFile(filePath, includeBands = false) {
 }
 
 /**
- * Builds an adaptive Auto EQ + studio mastering filter chain tailored to the measured audio.
- * Never reveals internal names to client responses.
+ * Builds a clean, buzz-free 44.1kHz studio mastering filter chain.
+ * Strips high-frequency MP3 aliasing/buzz (lowpass 10.5kHz) + gentle FFT hiss removal,
+ * and avoids injecting any artificial noise floor.
  */
 function buildStudioMasteringChain(metrics, options = {}) {
   const stages = [];
   const filters = [];
 
-  // 0. Upsample to 48kHz studio sample rate
+  // 0. Resample to 44.1kHz studio standard
   filters.push(`aresample=${TARGET_SAMPLE_RATE}`);
-  stages.push('48kHz High-Resolution Resampling');
+  stages.push('44.1kHz Resampling');
 
-  // 1. Smart Conditional Noise Reduction (only when noise floor exceeds -52 dBFS)
-  const noiseDetected = metrics.noiseFloorDb !== null && metrics.noiseFloorDb > -52;
-  if (noiseDetected || options.forceDenoise) {
-    filters.push('afftdn=nf=-26:tn=1');
-    stages.push('Adaptive Noise Reduction (afftdn)');
-  } else {
-    stages.push('Denoise Skipped (Clean Signal)');
-  }
+  // 1. Clean Buzz/Hiss Removal:
+  //    - highpass 80Hz removes sub-bass rumble/hum
+  //    - lowpass 10.5kHz removes 24kHz-source MP3 Nyquist ringing/buzz
+  //    - gentle afftdn removes residual digital hiss without metallic artifacts
+  filters.push('highpass=f=80', 'lowpass=f=10500', 'afftdn=nf=-40:tn=1');
+  stages.push('Buzz & Hiss Removal (HP 80Hz, LP 10.5kHz, Gentle afftdn)');
 
-  // 2. Auto EQ: adapt gains dynamically from measured spectral balance
-  let warmthGain = 1.5; // base +1.5dB @ 180Hz
-  let mudCutGain = -1.5; // base -1.5dB @ 280Hz
-  let presenceGain = 2.0; // base +2.0dB @ 4.5kHz
-  let airGain = 2.5; // base +2.5dB @ 11kHz (Neumann U87-style sheen)
-  let deesserIntensity = 0.22;
+  // 2. Adaptive Auto EQ based on measured band energy
+  let warmthGain = 1.2;
+  let mudCutGain = -1.5;
+  let presenceGain = 1.8;
+  let deesserIntensity = 0.2;
 
   if (metrics.bands && metrics.bands.lowMudDb !== null && metrics.bands.presenceDb !== null) {
     const tilt = metrics.bands.lowMudDb - metrics.bands.presenceDb;
-    // Higher tilt -> darker/muddier voice -> trim more mud & boost slightly more presence
     if (tilt > 14) {
-      warmthGain = 0.8;
-      mudCutGain = -2.8;
-      presenceGain = 2.6;
+      warmthGain = 0.6;
+      mudCutGain = -2.5;
+      presenceGain = 2.3;
     } else if (tilt < 6) {
-      // Brighter/thinner voice -> add slightly more warmth, gentler presence
-      warmthGain = 2.2;
+      warmthGain = 1.8;
       mudCutGain = -0.8;
-      presenceGain = 1.4;
+      presenceGain = 1.3;
     }
     if (metrics.bands.sibilanceDb !== null && metrics.bands.sibilanceDb > metrics.bands.presenceDb - 2) {
-      deesserIntensity = 0.38;
-      airGain = 1.8;
+      deesserIntensity = 0.35;
     }
   }
 
-  // Also subtly factor speaker gender if provided
   if (options.gender === 'female') {
-    warmthGain = Number(Math.min(2.4, warmthGain + 0.3).toFixed(1));
+    warmthGain = Number(Math.min(2.0, warmthGain + 0.2).toFixed(1));
   } else if (options.gender === 'male') {
-    mudCutGain = Number(Math.max(-3.0, mudCutGain - 0.3).toFixed(1));
+    mudCutGain = Number(Math.max(-2.8, mudCutGain - 0.3).toFixed(1));
   }
 
-  // Exact Studio Mastering Chain Order:
-  // High-pass 80Hz -> Warmth 180Hz -> Mud Cut 280Hz -> Presence 4.5kHz -> Air Shelf 11kHz
   filters.push(
-    'highpass=f=80',
     `equalizer=f=180:t=q:w=1.0:g=${warmthGain}`,
     `equalizer=f=280:t=q:w=1.4:g=${mudCutGain}`,
-    `equalizer=f=4500:t=q:w=1.2:g=${presenceGain}`,
-    `highshelf=f=11000:g=${airGain}`
+    `equalizer=f=4200:t=q:w=1.2:g=${presenceGain}`
   );
-  stages.push(
-    `Auto EQ (HP 80Hz, 180Hz +${warmthGain}dB, 280Hz ${mudCutGain}dB, 4.5kHz +${presenceGain}dB, 11kHz +${airGain}dB)`
-  );
+  stages.push(`Auto EQ (180Hz +${warmthGain}dB, 280Hz ${mudCutGain}dB, 4.2kHz +${presenceGain}dB)`);
 
-  // 3. Adaptive De-Esser (tames harsh s/sh without dulling articulation)
+  // 3. Adaptive De-Esser
   filters.push(`deesser=i=${deesserIntensity}:m=0.5:f=0.5:s=o`);
   stages.push(`De-Esser (intensity=${deesserIntensity})`);
 
-  // 4. Intelligent Vocal Compressor (-18dB, 3:1, 5ms attack, 50ms release)
-  filters.push('acompressor=threshold=-18dB:ratio=3:attack=5:release=50:makeup=1.5');
-  stages.push('Compressor (-18dB, 3:1, 5ms/50ms)');
+  // 4. Gentle Vocal Compressor
+  filters.push('acompressor=threshold=-18dB:ratio=2.8:attack=5:release=50:makeup=1.5');
+  stages.push('Compressor (-18dB, 2.8:1)');
 
   // 5. Peak Limiter (-1.0 dB ceiling -> linear 0.891)
   filters.push('alimiter=limit=0.891:attack=5:release=50');
   stages.push('Limiter (-1.0dB)');
 
-  // 6. EBU R128 Loudness Normalization (-16 LUFS, True Peak -1.0 dBTP)
-  filters.push('loudnorm=I=-16:TP=-1.0:LRA=11');
+  // 6. Loudness Normalization (-16 LUFS, True Peak -1.0 dBTP) + resample back to 44.1kHz
+  filters.push(`loudnorm=I=-16:TP=-1.0:LRA=11`, `aresample=${TARGET_SAMPLE_RATE}`);
   stages.push('Loudness Normalization (-16 LUFS, TP -1.0dB)');
 
   return { filterString: filters.join(','), stages };
@@ -254,19 +241,18 @@ async function mergeWithCrossfade(chunkPaths, workDir, outputPath) {
 }
 
 /**
- * Runs the full real backend studio mastering pipeline:
+ * Runs the full real backend studio mastering pipeline (buzz-free 44.1kHz):
  *  - Original raw merged MP3 (for A/B comparison)
- *  - 20ms Crossfade merge -> 48kHz PCM WAV
- *  - Auto EQ + De-Esser + Compressor + Limiter + Loudnorm + Subtle -60dB Room Tone
- *  - Exports both 48kHz MP3 320kbps and 48kHz WAV 16-bit PCM
+ *  - 20ms Crossfade merge -> 44.1kHz PCM WAV
+ *  - Buzz/Hiss Removal + Auto EQ + De-Esser + Compressor + Limiter (-1.0dB) + Loudnorm (-16 LUFS)
+ *  - Exports both 44.1kHz MP3 256kbps (>=192kbps) and 44.1kHz WAV 16-bit PCM
  */
 async function processTtsChunks(chunkBuffers, options = {}) {
-  const { enabled = true, forceDenoise = false, gender = null } = options;
+  const { enabled = true, gender = null } = options;
   const workDir = path.join(os.tmpdir(), `tts-studio-${crypto.randomUUID()}`);
   await fs.mkdir(workDir, { recursive: true });
 
   try {
-    // 1. Write chunks to disk
     const chunkPaths = [];
     const listLines = [];
     for (let i = 0; i < chunkBuffers.length; i++) {
@@ -276,7 +262,6 @@ async function processTtsChunks(chunkBuffers, options = {}) {
       listLines.push(`file '${chunkPath.replace(/\\/g, '/')}'`);
     }
 
-    // Raw original merged MP3 (fast stream-copy concat for A/B comparison)
     const listPath = path.join(workDir, 'concat.txt');
     await fs.writeFile(listPath, listLines.join('\n'), 'utf8');
     const originalPath = path.join(workDir, 'original.mp3');
@@ -296,37 +281,24 @@ async function processTtsChunks(chunkBuffers, options = {}) {
       };
     }
 
-    // 2. Smooth 20ms Crossfade Merge -> 48kHz WAV intermediate
-    const mergedWavPath = path.join(workDir, 'merged_48k.wav');
+    const mergedWavPath = path.join(workDir, 'merged_44k.wav');
     await mergeWithCrossfade(chunkPaths, workDir, mergedWavPath);
     const mergedWavMetrics = await analyzeAudioFile(mergedWavPath, false);
     if (mergedWavMetrics.durationSec) {
       beforeMetrics.durationSec = mergedWavMetrics.durationSec;
     }
 
-    // 3. Build adaptive Auto EQ + studio mastering chain
-    const { filterString, stages } = buildStudioMasteringChain(beforeMetrics, { forceDenoise, gender });
-    const enhancedWavPath = path.join(workDir, 'enhanced_48k.wav');
-
-    // Mix subtle -60dB studio room tone bed underneath speech to remove dead digital silence.
-    // Note: loudnorm internally upsamples to 192kHz, so always resample back to 48kHz before amix.
-    const roomToneFilter = [
-      `[0:a]${filterString},aresample=${TARGET_SAMPLE_RATE},aformat=sample_fmts=fltp:sample_rates=${TARGET_SAMPLE_RATE}:channel_layouts=mono[voice]`,
-      `anoisesrc=color=pink:amplitude=1:sample_rate=${TARGET_SAMPLE_RATE},highpass=f=60,lowpass=f=1400,volume=${ROOM_TONE_DB}dB,aformat=sample_fmts=fltp:sample_rates=${TARGET_SAMPLE_RATE}:channel_layouts=mono[room]`,
-      `[voice][room]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[final]`,
-    ].join(';');
-    stages.push(`Studio Room Tone (${ROOM_TONE_DB}dB)`);
+    const { filterString, stages } = buildStudioMasteringChain(beforeMetrics, { gender });
     stages.unshift(`Crossfade (${Math.round(CROSSFADE_SEC * 1000)}ms)`);
 
+    const enhancedWavPath = path.join(workDir, 'enhanced_44k.wav');
     await runFfmpeg([
       '-hide_banner',
       '-y',
       '-i',
       mergedWavPath,
-      '-filter_complex',
-      roomToneFilter,
-      '-map',
-      '[final]',
+      '-af',
+      filterString,
       '-ar',
       String(TARGET_SAMPLE_RATE),
       '-ac',
@@ -336,8 +308,7 @@ async function processTtsChunks(chunkBuffers, options = {}) {
       enhancedWavPath,
     ]);
 
-    // 4. Encode final MP3 320kbps 48kHz from mastered 48kHz WAV
-    const enhancedMp3Path = path.join(workDir, 'enhanced_48k_320k.mp3');
+    const enhancedMp3Path = path.join(workDir, 'enhanced_44k_256k.mp3');
     await runFfmpeg([
       '-hide_banner',
       '-y',
@@ -374,7 +345,6 @@ module.exports = {
   TARGET_SAMPLE_RATE,
   MP3_BITRATE,
   CROSSFADE_SEC,
-  ROOM_TONE_DB,
   analyzeAudioFile,
   buildStudioMasteringChain,
   processTtsChunks,
