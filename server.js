@@ -3,6 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const crypto = require('crypto');
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
+const { processTtsChunks } = require('./audioPipeline');
 
 const app = express();
 const PORT = process.env.PORT || 3456;
@@ -199,7 +200,15 @@ app.get('/api/config', (req, res) => {
 });
 
 app.post('/api/tts/start', (req, res) => {
-  const { text, voiceId, speed = 1.0, level = 'B2', clearArticulation = true, nativeStudioRate = true } = req.body || {};
+  const {
+    text,
+    voiceId,
+    speed = 1.0,
+    level = 'B2',
+    clearArticulation = true,
+    nativeStudioRate = true,
+    postProcess = true,
+  } = req.body || {};
 
   if (typeof text !== 'string' || !text.trim()) {
     return res.status(400).json({ error: 'Text is required.' });
@@ -223,7 +232,7 @@ app.post('/api/tts/start', (req, res) => {
   const jobId = crypto.randomUUID();
   const job = {
     id: jobId,
-    status: 'processing', // processing | completed | error
+    status: 'processing', // processing | postprocessing | completed | error
     totalChunks: chunks.length,
     completedChunks: 0,
     progress: 0,
@@ -232,7 +241,10 @@ app.post('/api/tts/start', (req, res) => {
     level: validLevel,
     speed: clampedSpeed,
     rateStr,
-    audioBuffer: null,
+    postProcess: Boolean(postProcess),
+    originalBuffer: null,
+    enhancedBuffer: null,
+    enhancedWavBuffer: null,
     error: null,
     createdAt: Date.now(),
     listeners: new Set(),
@@ -240,23 +252,31 @@ app.post('/api/tts/start', (req, res) => {
 
   jobs.set(jobId, job);
 
+  // Public payload: strictly hides internal audio processing technologies from the client
+  const buildPayload = () => ({
+    id: job.id,
+    status: job.status,
+    totalChunks: job.totalChunks,
+    completedChunks: job.completedChunks,
+    progress: job.progress,
+    error: job.error,
+    postProcess: job.postProcess,
+    audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=${job.enhancedBuffer ? 'enhanced' : 'original'}` : null,
+    originalAudioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=original` : null,
+    enhancedAudioUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced` : null,
+    wavDownloadUrl: job.status === 'completed' && job.enhancedWavBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
+    sizeBytes: job.enhancedBuffer ? job.enhancedBuffer.length : (job.originalBuffer ? job.originalBuffer.length : 0),
+    originalSizeBytes: job.originalBuffer ? job.originalBuffer.length : 0,
+  });
+
   const notifyListeners = () => {
-    const payload = JSON.stringify({
-      id: job.id,
-      status: job.status,
-      totalChunks: job.totalChunks,
-      completedChunks: job.completedChunks,
-      progress: job.progress,
-      error: job.error,
-      audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}` : null,
-      sizeBytes: job.audioBuffer ? job.audioBuffer.length : 0,
-    });
+    const payload = JSON.stringify(buildPayload());
     for (const resStream of job.listeners) {
       resStream.write(`data: ${payload}\n\n`);
     }
   };
 
-  // Process chunks in small concurrent batches (3 at a time) to stay fast & reliable
+  // Process chunks in small concurrent batches (3 at a time), then run studio audio mastering
   (async () => {
     try {
       const results = new Array(chunks.length);
@@ -269,14 +289,29 @@ app.post('/api/tts/start', (req, res) => {
           const buf = await synthesizeChunk(chunks[idx], validVoice.id, rateStr);
           results[idx] = buf;
           job.completedChunks++;
-          job.progress = Math.round((job.completedChunks / job.totalChunks) * 100);
+          // Reserve 88-100% for backend audio mastering
+          job.progress = Math.min(88, Math.round((job.completedChunks / job.totalChunks) * 88));
           notifyListeners();
         }
       };
 
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, worker));
 
-      job.audioBuffer = Buffer.concat(results);
+      job.status = 'postprocessing';
+      job.progress = 92;
+      notifyListeners();
+
+      const processed = await processTtsChunks(results, {
+        enabled: job.postProcess,
+        gender: validVoice.gender,
+      });
+      job.originalBuffer = processed.originalBuffer;
+      job.enhancedBuffer = processed.enhancedBuffer;
+      job.enhancedWavBuffer = processed.enhancedWavBuffer;
+
+      // Server-side log only (never exposed to client)
+      console.log(`[Job ${job.id}] Before:`, processed.beforeMetrics, 'After:', processed.afterMetrics, 'Stages:', processed.appliedStages);
+
       job.status = 'completed';
       job.progress = 100;
       notifyListeners();
@@ -293,6 +328,7 @@ app.post('/api/tts/start', (req, res) => {
     voice: validVoice,
     speed: clampedSpeed,
     level: validLevel,
+    postProcess: job.postProcess,
   });
 });
 
@@ -309,7 +345,7 @@ app.get('/api/tts/stream/:jobId', (req, res) => {
 
   job.listeners.add(res);
 
-  // Send immediate state
+  // Send immediate state (no internal tech details exposed)
   res.write(
     `data: ${JSON.stringify({
       id: job.id,
@@ -318,8 +354,13 @@ app.get('/api/tts/stream/:jobId', (req, res) => {
       completedChunks: job.completedChunks,
       progress: job.progress,
       error: job.error,
-      audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}` : null,
-      sizeBytes: job.audioBuffer ? job.audioBuffer.length : 0,
+      postProcess: job.postProcess,
+      audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=${job.enhancedBuffer ? 'enhanced' : 'original'}` : null,
+      originalAudioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=original` : null,
+      enhancedAudioUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced` : null,
+      wavDownloadUrl: job.status === 'completed' && job.enhancedWavBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
+      sizeBytes: job.enhancedBuffer ? job.enhancedBuffer.length : (job.originalBuffer ? job.originalBuffer.length : 0),
+      originalSizeBytes: job.originalBuffer ? job.originalBuffer.length : 0,
     })}\n\n`
   );
 
@@ -340,25 +381,43 @@ app.get('/api/tts/status/:jobId', (req, res) => {
     completedChunks: job.completedChunks,
     progress: job.progress,
     error: job.error,
-    audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}` : null,
-    sizeBytes: job.audioBuffer ? job.audioBuffer.length : 0,
+    postProcess: job.postProcess,
+    audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=${job.enhancedBuffer ? 'enhanced' : 'original'}` : null,
+    originalAudioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=original` : null,
+    enhancedAudioUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced` : null,
+    wavDownloadUrl: job.status === 'completed' && job.enhancedWavBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
+    sizeBytes: job.enhancedBuffer ? job.enhancedBuffer.length : (job.originalBuffer ? job.originalBuffer.length : 0),
+    originalSizeBytes: job.originalBuffer ? job.originalBuffer.length : 0,
   });
 });
 
 app.get('/api/tts/audio/:jobId', (req, res) => {
   const job = jobs.get(req.params.jobId);
-  if (!job || job.status !== 'completed' || !job.audioBuffer) {
+  if (!job || job.status !== 'completed') {
     return res.status(404).json({ error: 'Audio not ready or job not found.' });
   }
 
-  const total = job.audioBuffer.length;
+  const variant = req.query.variant === 'original' ? 'original' : 'enhanced';
+  const format = req.query.format === 'wav' && variant === 'enhanced' && job.enhancedWavBuffer ? 'wav' : 'mp3';
+  const targetBuffer =
+    format === 'wav'
+      ? job.enhancedWavBuffer
+      : variant === 'original'
+        ? job.originalBuffer
+        : (job.enhancedBuffer || job.originalBuffer);
+
+  if (!targetBuffer) {
+    return res.status(404).json({ error: 'Audio buffer not found.' });
+  }
+
+  const total = targetBuffer.length;
   const range = req.headers.range;
   const download = req.query.download === '1';
 
-  res.setHeader('Content-Type', 'audio/mpeg');
+  res.setHeader('Content-Type', format === 'wav' ? 'audio/wav' : 'audio/mpeg');
   res.setHeader('Accept-Ranges', 'bytes');
   if (download) {
-    res.setHeader('Content-Disposition', `attachment; filename="us-english-${job.voice.name.toLowerCase()}-${job.level}.mp3"`);
+    res.setHeader('Content-Disposition', `attachment; filename="us-english-${job.voice.name.toLowerCase().replace(/\s+/g, '-')}-${job.level}-${variant}.${format}"`);
   }
 
   if (range) {
@@ -369,10 +428,10 @@ app.get('/api/tts/audio/:jobId', (req, res) => {
     res.status(206);
     res.setHeader('Content-Range', `bytes ${start}-${end}/${total}`);
     res.setHeader('Content-Length', chunkSize);
-    res.end(job.audioBuffer.subarray(start, end + 1));
+    res.end(targetBuffer.subarray(start, end + 1));
   } else {
     res.setHeader('Content-Length', total);
-    res.end(job.audioBuffer);
+    res.end(targetBuffer);
   }
 });
 
