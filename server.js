@@ -14,23 +14,49 @@ app.use(cors());
 app.use(express.json({ limit: '2mb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// American English (en-US) Neural Voices (HD Multilingual featured first for maximum clarity)
+// All 17 real American English (en-US) Neural Voices — expressive HD voices listed first
 const VOICES = [
-  // Female voices
-  { id: 'en-US-AvaMultilingualNeural', name: 'Ava HD', gender: 'female', style: 'Studio Pure, Warm & Crystal Clear', recommendedFor: 'Best Overall Clarity' },
-  { id: 'en-US-EmmaMultilingualNeural', name: 'Emma HD', gender: 'female', style: 'Studio Crisp, Bright & Articulate', recommendedFor: 'A1–B2 Learning' },
-  { id: 'en-US-JennyNeural', name: 'Jenny', gender: 'female', style: 'Conversational & Expressive', recommendedFor: 'Dialogues & Daily Life' },
-  { id: 'en-US-AriaNeural', name: 'Aria', gender: 'female', style: 'Dynamic & Professional', recommendedFor: 'Presentations & News' },
+  // Female voices (9)
+  { id: 'en-US-AvaMultilingualNeural', name: 'Ava HD', gender: 'female', style: 'Expressive, Caring & Warm', recommendedFor: 'Emotional & Natural' },
+  { id: 'en-US-EmmaMultilingualNeural', name: 'Emma HD', gender: 'female', style: 'Cheerful, Clear & Conversational', recommendedFor: 'Podcasts & Stories' },
+  { id: 'en-US-AvaNeural', name: 'Ava Classic', gender: 'female', style: 'Pleasant, Friendly & Soft', recommendedFor: 'Daily Listening' },
+  { id: 'en-US-EmmaNeural', name: 'Emma Classic', gender: 'female', style: 'Crisp, Bright & Friendly', recommendedFor: 'A1–B2 Learning' },
+  { id: 'en-US-JennyNeural', name: 'Jenny', gender: 'female', style: 'Considerate, Warm & Comforting', recommendedFor: 'Dialogues & Empathy' },
+  { id: 'en-US-AriaNeural', name: 'Aria', gender: 'female', style: 'Positive, Confident & Expressive', recommendedFor: 'Presentations & News' },
   { id: 'en-US-MichelleNeural', name: 'Michelle', gender: 'female', style: 'Calm, Soft & Pleasant', recommendedFor: 'Long Listening (60 min)' },
-  { id: 'en-US-AnaNeural', name: 'Ana', gender: 'female', style: 'Light & Approachable', recommendedFor: 'A1–A2 Beginners' },
-  // Male voices
-  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew HD', gender: 'male', style: 'Studio Pure, Confident & Natural', recommendedFor: 'Best Overall Clarity' },
-  { id: 'en-US-BrianMultilingualNeural', name: 'Brian HD', gender: 'male', style: 'Studio Deep, Rich & Narrative', recommendedFor: 'Audiobooks & 60-min Talks' },
-  { id: 'en-US-ChristopherNeural', name: 'Christopher', gender: 'male', style: 'Clear, Reliable & Steady', recommendedFor: 'A1–B2 Learning' },
-  { id: 'en-US-GuyNeural', name: 'Guy', gender: 'male', style: 'Broadcast & Documentary', recommendedFor: 'News & Lectures' },
+  { id: 'en-US-AnaNeural', name: 'Ana', gender: 'female', style: 'Light, Youthful & Cute', recommendedFor: 'A1–A2 Beginners' },
+  // Male voices (9)
+  { id: 'en-US-AndrewMultilingualNeural', name: 'Andrew HD', gender: 'male', style: 'Warm, Authentic & Confident', recommendedFor: 'Best Male Clarity' },
+  { id: 'en-US-BrianMultilingualNeural', name: 'Brian HD', gender: 'male', style: 'Approachable, Sincere & Deep', recommendedFor: 'Audiobooks & Stories' },
+  { id: 'en-US-RogerNeural', name: 'Roger', gender: 'male', style: 'Lively, Energetic & Human', recommendedFor: 'YouTube & Talks' },
+  { id: 'en-US-GuyNeural', name: 'Guy', gender: 'male', style: 'Passionate & Documentary', recommendedFor: 'News & Narration' },
+  { id: 'en-US-AndrewNeural', name: 'Andrew Classic', gender: 'male', style: 'Honest, Steady & Warm', recommendedFor: 'Articles & Lessons' },
+  { id: 'en-US-BrianNeural', name: 'Brian Classic', gender: 'male', style: 'Casual, Smooth & Natural', recommendedFor: 'Conversations' },
+  { id: 'en-US-ChristopherNeural', name: 'Christopher', gender: 'male', style: 'Reliable, Clear & Authoritative', recommendedFor: 'A1–B2 Learning' },
   { id: 'en-US-EricNeural', name: 'Eric', gender: 'male', style: 'Rational & Articulate', recommendedFor: 'Academic & Business' },
-  { id: 'en-US-SteffanNeural', name: 'Steffan', gender: 'male', style: 'Mature, Crisp & Authoritative', recommendedFor: 'C1–C2 Mastery' },
+  { id: 'en-US-SteffanNeural', name: 'Steffan', gender: 'male', style: 'Mature, Crisp & Serious', recommendedFor: 'C1–C2 Mastery' },
 ];
+
+// Optional Real ElevenLabs voices (used only when user/server provides ELEVENLABS_API_KEY)
+const ELEVENLABS_VOICES = [
+  { id: '21m00Tcm4TlvDq8ikWAM', name: 'Rachel (ElevenLabs)', gender: 'female', style: 'Calm, Narrative & Studio Pure', recommendedFor: 'Audiobooks & Stories', engine: 'elevenlabs' },
+  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Sarah (ElevenLabs)', gender: 'female', style: 'Soft, Emotional & Warm', recommendedFor: 'Expressive & Natural', engine: 'elevenlabs' },
+  { id: 'MF3mGyEYCl7XYWbV9V6O', name: 'Elli (ElevenLabs)', gender: 'female', style: 'Youthful, Bright & Expressive', recommendedFor: 'Conversations', engine: 'elevenlabs' },
+  { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam (ElevenLabs)', gender: 'male', style: 'Deep, Confident & Cinematic', recommendedFor: 'Narration & YouTube', engine: 'elevenlabs' },
+  { id: 'ErXwobaYiN019PkySvjV', name: 'Antoni (ElevenLabs)', gender: 'male', style: 'Warm, Authentic & Friendly', recommendedFor: 'Podcasts & Daily Life', engine: 'elevenlabs' },
+  { id: 'TxGEqnHWrfWFTfGW9XjX', name: 'Josh (ElevenLabs)', gender: 'male', style: 'Deep Storytelling & Human', recommendedFor: 'Long Listening', engine: 'elevenlabs' },
+  { id: 'yoZ06aMxZJJ28mfd3POQ', name: 'Sam (ElevenLabs)', gender: 'male', style: 'Raspy, Real & Energetic', recommendedFor: 'Talks & Commentary', engine: 'elevenlabs' },
+];
+
+// Emotional Delivery Profiles (subtle natural prosody without distortion)
+const EMOTION_PROFILES = {
+  natural: { label: 'طبيعي وسلس', pitch: '+0Hz', rateAdj: 0, elStability: 0.5, elStyle: 0.25 },
+  warm: { label: 'دافئ وحميمي (بودكاست)', pitch: '-2Hz', rateAdj: -3, elStability: 0.45, elStyle: 0.45 },
+  emotional: { label: 'عاطفي ومؤثر', pitch: '+2Hz', rateAdj: -5, elStability: 0.32, elStyle: 0.72 },
+  cheerful: { label: 'حيوي ومبهج', pitch: '+4Hz', rateAdj: 4, elStability: 0.38, elStyle: 0.65 },
+  storyteller: { label: 'حكواتي وهادئ', pitch: '-4Hz', rateAdj: -6, elStability: 0.52, elStyle: 0.5 },
+  dramatic: { label: 'درامي وعميق', pitch: '-6Hz', rateAdj: -5, elStability: 0.3, elStyle: 0.8 },
+};
 
 const CEFR_PROFILES = {
   A1: { label: 'A1 — Beginner', defaultSpeed: 0.75, pauseMs: 650, description: 'Slow & extra-clear pacing with longer pauses between sentences.' },
@@ -55,8 +81,8 @@ setInterval(() => {
 }, 10 * 60 * 1000);
 
 /**
- * Normalizes punctuation and spacing so the neural TTS articulates
- * word boundaries and consonants clearly without rushing clauses.
+ * Normalizes spacing around punctuation while strictly preserving
+ * punctuation marks (!, ?, ..., , , .) and UPPERCASE emphasis words (like "SO").
  */
 function normalizeForClearSpeech(text, clearMode = true) {
   let cleaned = text
@@ -66,11 +92,8 @@ function normalizeForClearSpeech(text, clearMode = true) {
 
   if (clearMode) {
     cleaned = cleaned
-      // Ensure space after punctuation so words never slur together
       .replace(/([.!?,;:])([A-Za-z0-9"'])/g, '$1 $2')
-      // Replace em-dashes and slashes with clean comma pauses
       .replace(/\s*[—–]\s*/g, ', ')
-      // Ensure sentence endings have clean separation
       .replace(/\n+/g, '\n');
   }
   return cleaned;
@@ -109,7 +132,6 @@ function splitTextIntoChunks(text, maxLen = CHUNK_CHAR_LIMIT, clearMode = true) 
       continue;
     }
 
-    // Split long paragraph into sentences
     const sentences = trimmedPara.match(/[^.!?]+[.!?]+(?:\s|$)|[^.!?]+$/g) || [trimmedPara];
     for (const sentence of sentences) {
       const s = sentence.trim();
@@ -123,7 +145,6 @@ function splitTextIntoChunks(text, maxLen = CHUNK_CHAR_LIMIT, clearMode = true) 
           current = s;
         }
       } else {
-        // Hard-split extremely long sentence by words
         pushCurrent();
         const words = s.split(/\s+/);
         for (const w of words) {
@@ -149,24 +170,19 @@ function splitTextIntoChunks(text, maxLen = CHUNK_CHAR_LIMIT, clearMode = true) 
 }
 
 /**
- * Converts speed multiplier (0.5 - 2.0) to Edge TTS rate string (e.g. "+25%", "-25%").
+ * Synthesizes a single text chunk using Microsoft Edge Neural TTS.
  */
-function speedToEdgeRate(speed) {
-  const clamped = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0));
-  const pct = Math.round((clamped - 1.0) * 100);
-  return `${pct >= 0 ? '+' : ''}${pct}%`;
-}
-
-/**
- * Synthesizes a single text chunk to an MP3 Buffer using MsEdgeTTS.
- */
-async function synthesizeChunk(text, voiceId, rateStr, retries = 2) {
+async function synthesizeEdgeChunk(text, voiceId, rateStr, pitchStr, retries = 2) {
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
       const tts = new MsEdgeTTS();
       await tts.setMetadata(voiceId, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-      const { audioStream } = tts.toStream(text, { rate: rateStr, volume: '+0%' });
+      const { audioStream } = tts.toStream(text, {
+        rate: rateStr,
+        pitch: pitchStr,
+        volume: '+0%',
+      });
 
       const buffers = [];
       await new Promise((resolve, reject) => {
@@ -190,11 +206,52 @@ async function synthesizeChunk(text, voiceId, rateStr, retries = 2) {
   throw lastErr;
 }
 
+/**
+ * Synthesizes a single text chunk using real ElevenLabs API (eleven_multilingual_v2).
+ */
+async function synthesizeElevenLabsChunk(text, voiceId, apiKey, emotionProfile) {
+  const url = `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`;
+  const resp = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'xi-api-key': apiKey,
+      'Content-Type': 'application/json',
+      Accept: 'audio/mpeg',
+    },
+    body: JSON.stringify({
+      text,
+      model_id: 'eleven_multilingual_v2',
+      voice_settings: {
+        stability: emotionProfile.elStability,
+        similarity_boost: 0.82,
+        style: emotionProfile.elStyle,
+        use_speaker_boost: true,
+      },
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '');
+    throw new Error(`ElevenLabs error (${resp.status}): ${errText.slice(0, 140)}`);
+  }
+
+  const arr = await resp.arrayBuffer();
+  return Buffer.from(arr);
+}
+
+// Fast lightweight health check for uptime monitors (keeps Render awake)
+app.get('/health', (req, res) => {
+  res.status(200).send('ok');
+});
+
 app.get('/api/config', (req, res) => {
   res.json({
     maxChars: MAX_CHARS,
     maxMinutes: 60,
     voices: VOICES,
+    elevenLabsVoices: ELEVENLABS_VOICES,
+    elevenLabsConfigured: Boolean(process.env.ELEVENLABS_API_KEY),
+    emotions: Object.entries(EMOTION_PROFILES).map(([id, info]) => ({ id, label: info.label })),
     cefrProfiles: CEFR_PROFILES,
   });
 });
@@ -205,9 +262,11 @@ app.post('/api/tts/start', (req, res) => {
     voiceId,
     speed = 1.0,
     level = 'B2',
+    emotion = 'warm',
     clearArticulation = true,
-    nativeStudioRate = true,
     postProcess = true,
+    engine = 'standard',
+    elevenLabsApiKey = '',
   } = req.body || {};
 
   if (typeof text !== 'string' || !text.trim()) {
@@ -217,12 +276,24 @@ app.post('/api/tts/start', (req, res) => {
     return res.status(400).json({ error: `Text exceeds maximum length of ${MAX_CHARS} characters.` });
   }
 
-  const validVoice = VOICES.find((v) => v.id === voiceId) || VOICES[0];
+  const emotionKey = EMOTION_PROFILES[emotion] ? emotion : 'natural';
+  const emotionProfile = EMOTION_PROFILES[emotionKey];
+  const useElevenLabs = engine === 'elevenlabs';
+  const activeKey = (elevenLabsApiKey || process.env.ELEVENLABS_API_KEY || '').trim();
+
+  if (useElevenLabs && !activeKey) {
+    return res.status(400).json({ error: 'ElevenLabs API key is required for ElevenLabs voices.' });
+  }
+
+  const validVoice = useElevenLabs
+    ? ELEVENLABS_VOICES.find((v) => v.id === voiceId) || ELEVENLABS_VOICES[0]
+    : VOICES.find((v) => v.id === voiceId) || VOICES[0];
+
   const validLevel = CEFR_PROFILES[level] ? level : 'B2';
   const clampedSpeed = Math.max(0.5, Math.min(2.0, Number(speed) || 1.0));
-  // Synthesize at native 0% rate when nativeStudioRate is enabled to avoid Edge TTS vocoder distortion,
-  // and let the browser player adjust playbackRate cleanly without underwater artifacts.
-  const rateStr = nativeStudioRate ? '+0%' : speedToEdgeRate(clampedSpeed);
+  // Subtle emotional rate nudge only (browser applies full user playbackRate cleanly without distortion)
+  const rateStr = `${emotionProfile.rateAdj >= 0 ? '+' : ''}${emotionProfile.rateAdj}%`;
+  const pitchStr = emotionProfile.pitch;
 
   const chunks = splitTextIntoChunks(text, CHUNK_CHAR_LIMIT, Boolean(clearArticulation));
   if (chunks.length === 0) {
@@ -239,8 +310,8 @@ app.post('/api/tts/start', (req, res) => {
     charCount: text.length,
     voice: validVoice,
     level: validLevel,
+    emotion: emotionKey,
     speed: clampedSpeed,
-    rateStr,
     postProcess: Boolean(postProcess),
     originalBuffer: null,
     enhancedBuffer: null,
@@ -252,7 +323,7 @@ app.post('/api/tts/start', (req, res) => {
 
   jobs.set(jobId, job);
 
-  // Public payload: strictly hides internal audio processing technologies from the client
+  // Public payload: strictly hides internal audio processing details from the client
   const buildPayload = () => ({
     id: job.id,
     status: job.status,
@@ -276,20 +347,20 @@ app.post('/api/tts/start', (req, res) => {
     }
   };
 
-  // Process chunks in small concurrent batches (3 at a time), then run studio audio mastering
   (async () => {
     try {
       const results = new Array(chunks.length);
-      const CONCURRENCY = 3;
+      const CONCURRENCY = useElevenLabs ? 2 : 3;
       let nextIndex = 0;
 
       const worker = async () => {
         while (nextIndex < chunks.length) {
           const idx = nextIndex++;
-          const buf = await synthesizeChunk(chunks[idx], validVoice.id, rateStr);
+          const buf = useElevenLabs
+            ? await synthesizeElevenLabsChunk(chunks[idx], validVoice.id, activeKey, emotionProfile)
+            : await synthesizeEdgeChunk(chunks[idx], validVoice.id, rateStr, pitchStr);
           results[idx] = buf;
           job.completedChunks++;
-          // Reserve 88-100% for backend audio mastering
           job.progress = Math.min(88, Math.round((job.completedChunks / job.totalChunks) * 88));
           notifyListeners();
         }
@@ -309,8 +380,14 @@ app.post('/api/tts/start', (req, res) => {
       job.enhancedBuffer = processed.enhancedBuffer;
       job.enhancedWavBuffer = processed.enhancedWavBuffer;
 
-      // Server-side log only (never exposed to client)
-      console.log(`[Job ${job.id}] Before:`, processed.beforeMetrics, 'After:', processed.afterMetrics, 'Stages:', processed.appliedStages);
+      console.log(
+        `[Job ${job.id}] Engine=${useElevenLabs ? 'elevenlabs' : 'edge'} Voice=${validVoice.name} Emotion=${emotionKey} Before:`,
+        processed.beforeMetrics,
+        'After:',
+        processed.afterMetrics,
+        'Stages:',
+        processed.appliedStages
+      );
 
       job.status = 'completed';
       job.progress = 100;
@@ -328,6 +405,7 @@ app.post('/api/tts/start', (req, res) => {
     voice: validVoice,
     speed: clampedSpeed,
     level: validLevel,
+    emotion: emotionKey,
     postProcess: job.postProcess,
   });
 });
@@ -345,7 +423,6 @@ app.get('/api/tts/stream/:jobId', (req, res) => {
 
   job.listeners.add(res);
 
-  // Send immediate state (no internal tech details exposed)
   res.write(
     `data: ${JSON.stringify({
       id: job.id,
@@ -417,7 +494,7 @@ app.get('/api/tts/audio/:jobId', (req, res) => {
   res.setHeader('Content-Type', format === 'wav' ? 'audio/wav' : 'audio/mpeg');
   res.setHeader('Accept-Ranges', 'bytes');
   if (download) {
-    res.setHeader('Content-Disposition', `attachment; filename="us-english-${job.voice.name.toLowerCase().replace(/\s+/g, '-')}-${job.level}-${variant}.${format}"`);
+    res.setHeader('Content-Disposition', `attachment; filename="us-english-${job.voice.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${job.level}-${variant}.${format}"`);
   }
 
   if (range) {
