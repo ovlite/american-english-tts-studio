@@ -41,9 +41,13 @@ const LEVEL_INFO = {
 
 const state = {
   voices: [],
+  elevenLabsVoices: [],
+  elevenLabsConfigured: false,
+  engine: 'standard',
   selectedVoiceId: 'en-US-AvaMultilingualNeural',
   genderFilter: 'all',
   level: 'B2',
+  emotion: 'warm',
   speed: 1.0,
   isGenerating: false,
 };
@@ -81,6 +85,8 @@ const levelDescEl = document.getElementById('levelDesc');
 const speedSlider = document.getElementById('speedSlider');
 const speedBadge = document.getElementById('speedBadge');
 const voiceListEl = document.getElementById('voiceList');
+const elevenKeyBox = document.getElementById('elevenKeyBox');
+const elevenApiKeyInput = document.getElementById('elevenApiKey');
 
 function updateStats() {
   const text = textInput.value;
@@ -137,8 +143,13 @@ function setLevel(lvl) {
   setSpeed(LEVEL_INFO[lvl].speed);
 }
 
+function getActiveVoiceList() {
+  return state.engine === 'elevenlabs' ? state.elevenLabsVoices : state.voices;
+}
+
 function renderVoices() {
-  const filtered = state.voices.filter((v) =>
+  const source = getActiveVoiceList();
+  const filtered = source.filter((v) =>
     state.genderFilter === 'all' ? true : v.gender === state.genderFilter
   );
 
@@ -221,7 +232,7 @@ async function previewVoice(voice, btn) {
   btn.disabled = true;
   btn.textContent = '⏳...';
   try {
-    const sampleLine = `Hi, I am ${voice.name}. I speak clear American English with crisp pronunciation.`;
+    const sampleLine = `Hi! I am ${voice.name.replace(/\s*\(ElevenLabs\)/i, '')}. I speak natural, expressive American English!`;
     const res = await fetch('/api/tts/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -230,6 +241,9 @@ async function previewVoice(voice, btn) {
         voiceId: voice.id,
         speed: state.speed,
         level: state.level,
+        emotion: state.emotion,
+        engine: state.engine,
+        elevenLabsApiKey: (elevenApiKeyInput?.value || '').trim(),
         clearArticulation: true,
       }),
     });
@@ -366,6 +380,9 @@ async function handleGenerate() {
         voiceId: state.selectedVoiceId,
         speed: state.speed,
         level: state.level,
+        emotion: state.emotion,
+        engine: state.engine,
+        elevenLabsApiKey: (elevenApiKeyInput?.value || '').trim(),
         postProcess: postProcessToggle.checked,
       }),
     });
@@ -479,6 +496,39 @@ document.querySelectorAll('.gender-tab').forEach((tab) => {
   });
 });
 
+document.querySelectorAll('.emotion-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.emotion = btn.dataset.emotion;
+    document.querySelectorAll('.emotion-btn').forEach((b) => b.classList.remove('active'));
+    btn.classList.add('active');
+  });
+});
+
+document.querySelectorAll('.engine-tab').forEach((tab) => {
+  tab.addEventListener('click', () => {
+    state.engine = tab.dataset.engine;
+    document.querySelectorAll('.engine-tab').forEach((t) => t.classList.remove('active'));
+    tab.classList.add('active');
+    elevenKeyBox.classList.toggle('hidden', state.engine !== 'elevenlabs' || state.elevenLabsConfigured);
+    const list = getActiveVoiceList();
+    if (list.length > 0 && !list.some((v) => v.id === state.selectedVoiceId)) {
+      state.selectedVoiceId = list[0].id;
+    }
+    renderVoices();
+  });
+});
+
+// Load saved ElevenLabs API key if user stored one locally
+const savedElKey = localStorage.getItem('tts_eleven_key') || '';
+if (elevenApiKeyInput && savedElKey) {
+  elevenApiKeyInput.value = savedElKey;
+}
+if (elevenApiKeyInput) {
+  elevenApiKeyInput.addEventListener('input', () => {
+    localStorage.setItem('tts_eleven_key', elevenApiKeyInput.value.trim());
+  });
+}
+
 btnGenerate.addEventListener('click', handleGenerate);
 btnBrowserSpeak.addEventListener('click', handleBrowserSpeak);
 btnStopAll.addEventListener('click', stopAllAudio);
@@ -528,6 +578,8 @@ async function init() {
     const res = await fetch('/api/config');
     const data = await res.json();
     state.voices = data.voices || [];
+    state.elevenLabsVoices = data.elevenLabsVoices || [];
+    state.elevenLabsConfigured = Boolean(data.elevenLabsConfigured);
     renderVoices();
   } catch {
     showError('تعذر تحميل قائمة الأصوات من الخادم.');

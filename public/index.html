@@ -185,10 +185,24 @@
           <div id="levelDesc" class="level-desc"></div>
         </section>
 
+        <!-- Emotion / Delivery Style -->
+        <section class="card">
+          <h2>2. أسلوب الإلقاء العاطفي</h2>
+          <p class="hint">اختر النبرة والمشاعر المناسبة ليبدو الصوت طبيعياً وبشرياً:</p>
+          <div id="emotionGrid" class="emotion-grid">
+            <button type="button" class="emotion-btn active" data-emotion="warm">🎙️ دافئ وحميمي</button>
+            <button type="button" class="emotion-btn" data-emotion="emotional">💖 عاطفي ومؤثر</button>
+            <button type="button" class="emotion-btn" data-emotion="natural">✨ طبيعي وسلس</button>
+            <button type="button" class="emotion-btn" data-emotion="cheerful">😊 حيوي ومبهج</button>
+            <button type="button" class="emotion-btn" data-emotion="storyteller">📖 حكواتي وهادئ</button>
+            <button type="button" class="emotion-btn" data-emotion="dramatic">🎬 درامي وعميق</button>
+          </div>
+        </section>
+
         <!-- Speed Control -->
         <section class="card">
           <div class="speed-header">
-            <h2>2. سرعة الصوت</h2>
+            <h2>3. سرعة الصوت</h2>
             <span id="speedBadge" class="speed-badge">1.00x</span>
           </div>
           <input
@@ -211,12 +225,22 @@
         <!-- Voice Selection -->
         <section class="card">
           <div class="voice-header">
-            <h2>3. اختيار الصوت (أمريكي)</h2>
-            <div class="gender-tabs">
-              <button type="button" class="gender-tab active" data-gender="all">الكل (12)</button>
-              <button type="button" class="gender-tab" data-gender="female">نساء (6)</button>
-              <button type="button" class="gender-tab" data-gender="male">رجال (6)</button>
+            <h2>4. اختيار الصوت (أمريكي)</h2>
+            <div class="engine-tabs">
+              <button type="button" class="engine-tab active" data-engine="standard">مجاني (17)</button>
+              <button type="button" class="engine-tab" data-engine="elevenlabs">ElevenLabs (7)</button>
             </div>
+          </div>
+
+          <div id="elevenKeyBox" class="eleven-key-box hidden">
+            <label for="elevenApiKey" class="hint">أدخل مفتاح ElevenLabs API (يُحفظ في متصفحك فقط):</label>
+            <input type="password" id="elevenApiKey" dir="ltr" placeholder="sk_..." />
+          </div>
+
+          <div class="gender-tabs" style="margin-bottom: 10px; width: fit-content;">
+            <button type="button" class="gender-tab active" data-gender="all">الكل</button>
+            <button type="button" class="gender-tab" data-gender="female">نساء</button>
+            <button type="button" class="gender-tab" data-gender="male">رجال</button>
           </div>
           <div id="voiceList" class="voice-list"></div>
         </section>
