@@ -3,7 +3,7 @@ const cors = require('cors');
 const path = require('path');
 const crypto = require('crypto');
 const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
-const { processTtsChunks } = require('./audioPipeline');
+const { processTtsChunks, convertMp3BufferToWav } = require('./audioPipeline');
 
 const app = express();
 const PORT = process.env.PORT || 3456;
@@ -315,7 +315,6 @@ app.post('/api/tts/start', (req, res) => {
     postProcess: Boolean(postProcess),
     originalBuffer: null,
     enhancedBuffer: null,
-    enhancedWavBuffer: null,
     error: null,
     createdAt: Date.now(),
     listeners: new Set(),
@@ -335,7 +334,7 @@ app.post('/api/tts/start', (req, res) => {
     audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=${job.enhancedBuffer ? 'enhanced' : 'original'}` : null,
     originalAudioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=original` : null,
     enhancedAudioUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced` : null,
-    wavDownloadUrl: job.status === 'completed' && job.enhancedWavBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
+    wavDownloadUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
     sizeBytes: job.enhancedBuffer ? job.enhancedBuffer.length : (job.originalBuffer ? job.originalBuffer.length : 0),
     originalSizeBytes: job.originalBuffer ? job.originalBuffer.length : 0,
   });
@@ -375,19 +374,12 @@ app.post('/api/tts/start', (req, res) => {
       const processed = await processTtsChunks(results, {
         enabled: job.postProcess,
         gender: validVoice.gender,
+        includeMetrics: false,
       });
       job.originalBuffer = processed.originalBuffer;
       job.enhancedBuffer = processed.enhancedBuffer;
-      job.enhancedWavBuffer = processed.enhancedWavBuffer;
 
-      console.log(
-        `[Job ${job.id}] Engine=${useElevenLabs ? 'elevenlabs' : 'edge'} Voice=${validVoice.name} Emotion=${emotionKey} Before:`,
-        processed.beforeMetrics,
-        'After:',
-        processed.afterMetrics,
-        'Stages:',
-        processed.appliedStages
-      );
+      console.log(`[Job ${job.id}] Engine=${useElevenLabs ? 'elevenlabs' : 'edge'} Voice=${validVoice.name} Emotion=${emotionKey} Stages:`, processed.appliedStages);
 
       job.status = 'completed';
       job.progress = 100;
@@ -423,6 +415,11 @@ app.get('/api/tts/stream/:jobId', (req, res) => {
 
   job.listeners.add(res);
 
+  // Send keep-alive heartbeat every 5s so proxies never close idle SSE streams
+  const heartbeat = setInterval(() => {
+    res.write(': heartbeat\n\n');
+  }, 5000);
+
   res.write(
     `data: ${JSON.stringify({
       id: job.id,
@@ -435,13 +432,14 @@ app.get('/api/tts/stream/:jobId', (req, res) => {
       audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=${job.enhancedBuffer ? 'enhanced' : 'original'}` : null,
       originalAudioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=original` : null,
       enhancedAudioUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced` : null,
-      wavDownloadUrl: job.status === 'completed' && job.enhancedWavBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
+      wavDownloadUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
       sizeBytes: job.enhancedBuffer ? job.enhancedBuffer.length : (job.originalBuffer ? job.originalBuffer.length : 0),
       originalSizeBytes: job.originalBuffer ? job.originalBuffer.length : 0,
     })}\n\n`
   );
 
   req.on('close', () => {
+    clearInterval(heartbeat);
     job.listeners.delete(res);
   });
 });
@@ -462,30 +460,30 @@ app.get('/api/tts/status/:jobId', (req, res) => {
     audioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=${job.enhancedBuffer ? 'enhanced' : 'original'}` : null,
     originalAudioUrl: job.status === 'completed' ? `/api/tts/audio/${job.id}?variant=original` : null,
     enhancedAudioUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced` : null,
-    wavDownloadUrl: job.status === 'completed' && job.enhancedWavBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
+    wavDownloadUrl: job.status === 'completed' && job.enhancedBuffer ? `/api/tts/audio/${job.id}?variant=enhanced&format=wav&download=1` : null,
     sizeBytes: job.enhancedBuffer ? job.enhancedBuffer.length : (job.originalBuffer ? job.originalBuffer.length : 0),
     originalSizeBytes: job.originalBuffer ? job.originalBuffer.length : 0,
   });
 });
 
-app.get('/api/tts/audio/:jobId', (req, res) => {
+app.get('/api/tts/audio/:jobId', async (req, res) => {
   const job = jobs.get(req.params.jobId);
   if (!job || job.status !== 'completed') {
     return res.status(404).json({ error: 'Audio not ready or job not found.' });
   }
 
   const variant = req.query.variant === 'original' ? 'original' : 'enhanced';
-  const format = req.query.format === 'wav' && variant === 'enhanced' && job.enhancedWavBuffer ? 'wav' : 'mp3';
-  const targetBuffer =
-    format === 'wav'
-      ? job.enhancedWavBuffer
-      : variant === 'original'
-        ? job.originalBuffer
-        : (job.enhancedBuffer || job.originalBuffer);
+  const format = req.query.format === 'wav' ? 'wav' : 'mp3';
+  const mp3Buffer =
+    variant === 'original'
+      ? job.originalBuffer
+      : (job.enhancedBuffer || job.originalBuffer);
 
-  if (!targetBuffer) {
+  if (!mp3Buffer) {
     return res.status(404).json({ error: 'Audio buffer not found.' });
   }
+
+  const targetBuffer = format === 'wav' ? await convertMp3BufferToWav(mp3Buffer) : mp3Buffer;
 
   const total = targetBuffer.length;
   const range = req.headers.range;
