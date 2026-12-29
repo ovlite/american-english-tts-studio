@@ -368,14 +368,29 @@ app.post('/api/tts/start', (req, res) => {
       await Promise.all(Array.from({ length: Math.min(CONCURRENCY, chunks.length) }, worker));
 
       job.status = 'postprocessing';
-      job.progress = 92;
+      job.progress = 90;
       notifyListeners();
 
-      const processed = await processTtsChunks(results, {
-        enabled: job.postProcess,
-        gender: validVoice.gender,
-        includeMetrics: false,
-      });
+      let processed;
+      try {
+        processed = await processTtsChunks(results, {
+          enabled: job.postProcess,
+          gender: validVoice.gender,
+          includeMetrics: false,
+          onProgress: (done, total) => {
+            job.progress = Math.min(99, 90 + Math.round((done / total) * 9));
+            notifyListeners();
+          },
+        });
+      } catch (pipeErr) {
+        console.warn(`[Job ${job.id}] Post-processing fallback to raw merged audio:`, pipeErr.message);
+        processed = {
+          originalBuffer: Buffer.concat(results),
+          enhancedBuffer: null,
+          appliedStages: ['Fallback (Raw Merged)'],
+        };
+      }
+
       job.originalBuffer = processed.originalBuffer;
       job.enhancedBuffer = processed.enhancedBuffer;
 
