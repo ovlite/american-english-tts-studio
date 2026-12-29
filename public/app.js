@@ -292,44 +292,49 @@ function waitForJob(jobId, onProgress) {
   return new Promise((resolve, reject) => {
     let settled = false;
     let pollTimer = null;
+    let evtSource = null;
 
     const finish = (err, data) => {
       if (settled) return;
       settled = true;
       if (pollTimer) clearInterval(pollTimer);
-      try { evtSource.close(); } catch {}
+      try { if (evtSource) evtSource.close(); } catch {}
       if (err) reject(err);
       else resolve(data);
     };
 
-    const startPollingFallback = () => {
-      if (pollTimer || settled) return;
-      pollTimer = setInterval(async () => {
-        try {
-          const r = await fetch(`/api/tts/status/${jobId}`);
-          if (!r.ok) return;
-          const d = await r.json();
-          onProgress(d);
-          if (d.status === 'completed') finish(null, d);
-          else if (d.status === 'error') finish(new Error(d.error || 'فشل تحويل النص إلى صوت'));
-        } catch {}
-      }, 1500);
+    const checkStatusOnce = async () => {
+      try {
+        const r = await fetch(`/api/tts/status/${jobId}`);
+        if (!r.ok) return;
+        const d = await r.json();
+        onProgress(d);
+        if (d.status === 'completed') finish(null, d);
+        else if (d.status === 'error') finish(new Error(d.error || 'فشل تحويل النص إلى صوت'));
+      } catch {}
     };
 
-    const evtSource = new EventSource(`/api/tts/stream/${jobId}`);
-    evtSource.onmessage = (event) => {
-      const data = JSON.parse(event.data);
-      onProgress(data);
-      if (data.status === 'completed') {
-        finish(null, data);
-      } else if (data.status === 'error') {
-        finish(new Error(data.error || 'فشل تحويل النص إلى صوت'));
-      }
-    };
-    evtSource.onerror = () => {
-      try { evtSource.close(); } catch {}
-      startPollingFallback();
-    };
+    // Always run a lightweight backup poll every 3s so UI never freezes even if SSE drops
+    pollTimer = setInterval(checkStatusOnce, 3000);
+
+    try {
+      evtSource = new EventSource(`/api/tts/stream/${jobId}`);
+      evtSource.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        onProgress(data);
+        if (data.status === 'completed') {
+          finish(null, data);
+        } else if (data.status === 'error') {
+          finish(new Error(data.error || 'فشل تحويل النص إلى صوت'));
+        }
+      };
+      evtSource.onerror = () => {
+        try { evtSource.close(); } catch {}
+        checkStatusOnce();
+      };
+    } catch {
+      checkStatusOnce();
+    }
   });
 }
 
